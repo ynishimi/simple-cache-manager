@@ -13,41 +13,37 @@ int cache_init(struct cache *c, const char *path)
 };
 
 // fetches and update cache entry
-const unsigned char *cache_fetch(struct cache *c, int req_block_id)
+int cache_fetch(struct cache *c, struct cache_req *req)
 {
-    // here we just fill the data with new a block it finds
-    // do we actually need to store data every single time?
-    for (int i = 0; i < CACHE_NUM_SLOTS; i++)
-    {
-        if (!c->slots[i].used)
-        {
-            if (pread(c->fd, c->slots[i].data, CACHE_BLOCK_SIZE, (off_t)req_block_id * CACHE_BLOCK_SIZE) < 0)
-                return NULL;
-            printf("block id %d fetched. slot : %d\n", req_block_id, i);
-            c->slots[i].used = 1;
-            c->slots[i].block_id = req_block_id;
-            return c->slots[i].data;
-        }
-    }
-    // todo: what if the cache is fully occupied?
-    printf("err!\n");
-    return NULL;
+    return (pread(c->fd, req->dst, CACHE_BLOCK_SIZE, (off_t)req->block_id * CACHE_BLOCK_SIZE) < 0) ? 1 : 0;
 }
 
-// obtain cache with block id
-// if cache is alredy available, just return the cache; if not, fetch it
-const unsigned char *cache_get(struct cache *c, int req_block_id)
+// registers req
+int cache_register_req(struct cache *c, struct cache_req *req)
 {
-    // search slot that already has requested block
-    for (int i = 0; i < CACHE_NUM_SLOTS; i++)
+    if (c->n_pending >= PENDING_MAX)
     {
-        if (c->slots[i].used && c->slots[i].block_id == req_block_id)
-        {
-            // hit; return
-            printf("block id %d already available. slot : %d\n", req_block_id, i);
-            return c->slots[i].data;
-        }
+        printf("pending exceeded its limit\n");
+        return 1;
     }
-    // miss; fetch and store cache
-    return cache_fetch(c, req_block_id);
+    c->pending[c->n_pending] = req;
+    c->n_pending++;
+
+    return 0;
 };
+
+int cache_fake_tick(struct cache *c)
+{
+    for (int i = 0; i < c->n_pending; i++)
+    {
+        struct cache_req *req = c->pending[i];
+        if (cache_fetch(c, req) != 0)
+            fprintf(stderr, "fetch failed: block %d\n", req->block_id);
+        req->done(req);
+    }
+    c->n_pending = 0;
+
+    // todo: registering a new request from inside done() is not supported
+
+    return 0;
+}

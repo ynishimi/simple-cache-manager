@@ -1,7 +1,8 @@
 #include <stdint.h>
 
-#define CACHE_BLOCK_SIZE 4096 // 4KB
+#define CACHE_BLOCK_SIZE 8
 #define CACHE_NUM_SLOTS 4
+#define PENDING_MAX 8
 
 struct cache_slot
 {
@@ -14,10 +15,24 @@ struct cache
 {
     int fd;
     struct cache_slot slots[CACHE_NUM_SLOTS];
+    // number of request that can be concurrently dispatched
+    // todo: array is not good as we don't want to care about which place in array to put new req. should we use intrusive a linked list?
+    struct cache_req *pending[PENDING_MAX];
+    int n_pending;
 };
 
-// populate cache with some data
+// request by a reader
+struct cache_req
+{
+    int block_id;
+    unsigned char *dst;
+    // notifies reader that the request has completed
+    void (*done)(struct cache_req *req);
+};
+
+// initialize cache
 int cache_init(struct cache *c, const char *path);
 
-// obtain cache with block id
-const unsigned char *cache_get(struct cache *c, int block_id);
+int cache_register_req(struct cache *c, struct cache_req *req);
+
+int cache_fake_tick(struct cache *c);
