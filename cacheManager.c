@@ -1,3 +1,4 @@
+#include <assert.h>
 #include <stdio.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -21,29 +22,32 @@ int cache_fetch(struct cache *c, struct cache_req *req)
 // registers req
 int cache_register_req(struct cache *c, struct cache_req *req)
 {
-    if (c->n_pending >= PENDING_MAX)
+    for (int i = 0; i < PENDING_MAX; i++)
     {
-        printf("pending exceeded its limit\n");
-        return 1;
+        if (c->pending[i] == NULL)
+        {
+            c->pending[i] = req;
+            c->n_pending++;
+            return 0;
+        }
     }
-    c->pending[c->n_pending] = req;
-    c->n_pending++;
+    printf("pending exceeded its limit\n");
+    return 1;
+}
 
-    return 0;
-};
-
-int cache_fake_tick(struct cache *c)
+void cache_poll(struct cache *c)
 {
-    for (int i = 0; i < c->n_pending; i++)
+    for (int i = 0; i < PENDING_MAX; i++)
     {
         struct cache_req *req = c->pending[i];
-        if (cache_fetch(c, req) != 0)
-            fprintf(stderr, "fetch failed: block %d\n", req->block_id);
-        req->done(req);
+        if (req != NULL)
+        {
+            if (cache_fetch(c, req) != 0)
+                fprintf(stderr, "fetch failed: block %d\n", req->block_id);
+            req->done(req);
+            c->pending[i] = NULL;
+            c->n_pending--;
+            assert(c->n_pending >= 0);
+        }
     }
-    c->n_pending = 0;
-
-    // todo: registering a new request from inside done() is not supported
-
-    return 0;
 }

@@ -35,4 +35,4 @@ int cache_init(struct cache *c, const char *path);
 
 int cache_register_req(struct cache *c, struct cache_req *req);
 
-int cache_fake_tick(struct cache *c);
+void cache_poll(struct cache *c);

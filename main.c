@@ -27,7 +27,10 @@ int main(void)
     cache_register_req(&c, &r0);
     cache_register_req(&c, &r1);
 
-    cache_fake_tick(&c);
+    while (c.n_pending > 0)
+    {
+        cache_poll(&c);
+    }
 
     fwrite(dummy_buf0, 1, sizeof dummy_buf0, stdout);
     printf("\n");
