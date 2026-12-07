@@ -16,13 +16,11 @@ void reader_on_done(struct cache_req *req)
 
 int main(void)
 {
-    const char *path = "test.dat";
-
-    if (cache_init(&c, path) != 0)
+    if (cache_init(&c) != 0)
         return 1;
 
-    struct cache_req r0 = {0, dummy_buf0, reader_on_done};
-    struct cache_req r1 = {1, dummy_buf1, reader_on_done};
+    struct cache_req r0 = {.block_id = 0, .dst = dummy_buf0, .done = reader_on_done};
+    struct cache_req r1 = {.block_id = 1, .dst = dummy_buf1, .done = reader_on_done};
 
     cache_register_req(&c, &r0);
     cache_register_req(&c, &r1);

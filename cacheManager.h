@@ -26,12 +26,20 @@ struct cache_req
 {
     int block_id;
     unsigned char *dst;
+    int sent;
     // notifies reader that the request has completed
     void (*done)(struct cache_req *req);
 };
 
+// response from the server
+struct block_msg
+{
+    int block_id;
+    unsigned char data[CACHE_BLOCK_SIZE];
+};
+
 // initialize cache
-int cache_init(struct cache *c, const char *path);
+int cache_init(struct cache *c);
 
 int cache_register_req(struct cache *c, struct cache_req *req);
 
