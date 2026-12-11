@@ -7,15 +7,15 @@
 #include <string.h>
 #include <sys/socket.h>
 
-#include "cacheManager.h"
+#include "provider.h"
 
 #define PORT 8080
 
-int cache_init(struct cache *c)
+int provider_init(struct provider *p)
 {
     // connect to server
     struct sockaddr_in serv_addr;
-    if ((c->fd = socket(AF_INET, SOCK_STREAM, 0)) < 0)
+    if ((p->fd = socket(AF_INET, SOCK_STREAM, 0)) < 0)
     {
         printf("\n Socket creation error \n");
         return -1;
@@ -33,27 +33,27 @@ int cache_init(struct cache *c)
         return -1;
     }
 
-    if ((connect(c->fd, (struct sockaddr *)&serv_addr,
+    if ((connect(p->fd, (struct sockaddr *)&serv_addr,
                  sizeof(serv_addr))) < 0)
     {
         printf("\nConnection Failed \n");
         return -1;
     }
     // make fd nonblocking
-    fcntl(c->fd, F_SETFL, O_NONBLOCK);
+    fcntl(p->fd, F_SETFL, O_NONBLOCK);
 
     return 0;
 };
 
 // registers req
-int cache_register_req(struct cache *c, struct cache_req *req)
+int provider_register_req(struct provider *p, struct provider_req *req)
 {
     for (int i = 0; i < PENDING_MAX; i++)
     {
-        if (c->pending[i] == NULL)
+        if (p->pending[i] == NULL)
         {
-            c->pending[i] = req;
-            c->n_pending++;
+            p->pending[i] = req;
+            p->n_pending++;
             return 0;
         }
     }
@@ -61,22 +61,22 @@ int cache_register_req(struct cache *c, struct cache_req *req)
     return 1;
 }
 
-void cache_poll(struct cache *c)
+void provider_poll(struct provider *p)
 {
     // send
     for (int i = 0; i < PENDING_MAX; i++)
     {
-        struct cache_req *req = c->pending[i];
+        struct provider_req *req = p->pending[i];
         if (req != NULL && !req->sent)
         {
-            send(c->fd, &req->block_id, sizeof(req->block_id), 0);
+            send(p->fd, &req->block_id, sizeof(req->block_id), 0);
             req->sent = 1;
         }
     }
 
-    // recv
+    // parse and recv msg
     struct block_msg msg;
-    ssize_t r = read(c->fd, &msg, sizeof(msg));
+    ssize_t r = read(p->fd, &msg, sizeof(msg));
     if (r < 0 && errno == EWOULDBLOCK)
         return;
     if (r < 0)
@@ -85,14 +85,14 @@ void cache_poll(struct cache *c)
         return;
     }
 
-    struct cache_req *req = NULL;
+    struct provider_req *req = NULL;
     int idx = -1;
     for (int i = 0; i < PENDING_MAX; i++)
     {
         // locate corresponding request
-        if (c->pending[i] != NULL && c->pending[i]->sent && c->pending[i]->block_id == msg.block_id)
+        if (p->pending[i] != NULL && p->pending[i]->sent && p->pending[i]->block_id == msg.block_id)
         {
-            req = c->pending[i];
+            req = p->pending[i];
             idx = i;
             break;
         }
@@ -106,7 +106,7 @@ void cache_poll(struct cache *c)
     memcpy(req->dst, msg.data, CACHE_BLOCK_SIZE);
 
     req->done(req);
-    c->pending[idx] = NULL;
-    c->n_pending--;
-    assert(c->n_pending >= 0);
+    p->pending[idx] = NULL;
+    p->n_pending--;
+    assert(p->n_pending >= 0);
 }
