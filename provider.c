@@ -13,6 +13,9 @@
 
 int provider_init(struct provider *p)
 {
+    memset(p, 0, sizeof(*p));
+    p->fd = -1;
+
     // connect to server
     struct sockaddr_in serv_addr;
     if ((p->fd = socket(AF_INET, SOCK_STREAM, 0)) < 0)
@@ -30,6 +33,7 @@ int provider_init(struct provider *p)
     {
         printf(
             "\nInvalid address/ Address not supported \n");
+        provider_destroy(p);
         return -1;
     }
 
@@ -37,6 +41,7 @@ int provider_init(struct provider *p)
                  sizeof(serv_addr))) < 0)
     {
         printf("\nConnection Failed \n");
+        provider_destroy(p);
         return -1;
     }
     // make fd nonblocking
@@ -109,4 +114,13 @@ void provider_poll(struct provider *p)
     p->pending[idx] = NULL;
     p->n_pending--;
     assert(p->n_pending >= 0);
+}
+
+void provider_destroy(struct provider *p)
+{
+    if (p->fd >= 0)
+    {
+        close(p->fd);
+        p->fd = -1;
+    }
 }

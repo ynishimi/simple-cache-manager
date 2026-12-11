@@ -44,3 +44,5 @@ int provider_init(struct provider *p);
 int provider_register_req(struct provider *p, struct provider_req *req);
 
 void provider_poll(struct provider *p);
+
+void provider_destroy(struct provider *p);

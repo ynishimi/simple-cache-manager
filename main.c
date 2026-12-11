@@ -34,5 +34,7 @@ int main(void)
     printf("\n");
     fwrite(dummy_buf1, 1, sizeof dummy_buf1, stdout);
 
+    provider_destroy(&p);
+
     return 0;
 }
