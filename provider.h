@@ -39,6 +39,7 @@ struct block_msg
 };
 
 // initialize provider
+int provider_fake_init(struct provider *p, const char *path);
 int provider_init(struct provider *p);
 
 int provider_register_req(struct provider *p, struct provider_req *req);

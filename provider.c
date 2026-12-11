@@ -11,6 +11,17 @@
 
 #define PORT 8080
 
+int provider_fake_init(struct provider *p, const char *path)
+{
+    memset(p, 0, sizeof(*p));
+    p->fd = -1;
+
+    p->fd = open(path, O_RDONLY);
+    if (p->fd < 0)
+        return -1;
+    return 0;
+}
+
 int provider_init(struct provider *p)
 {
     memset(p, 0, sizeof(*p));
@@ -74,14 +85,28 @@ void provider_poll(struct provider *p)
         struct provider_req *req = p->pending[i];
         if (req != NULL && !req->sent)
         {
-            send(p->fd, &req->block_id, sizeof(req->block_id), 0);
+            // send(p->fd, &req->block_id, sizeof(req->block_id), 0);
             req->sent = 1;
         }
     }
 
     // parse and recv msg
+    // todo: save this msg directly to cache slot(s)
     struct block_msg msg;
-    ssize_t r = read(p->fd, &msg, sizeof(msg));
+    // ssize_t r = read(p->fd, &msg, sizeof(msg));
+
+    // fake read from local file in a blocking manner
+    ssize_t r = 0;
+    msg.block_id = -1;
+    for (int i = 0; i < PENDING_MAX; i++)
+    {
+        if (p->pending[i] != NULL && p->pending[i]->sent)
+        {
+            msg.block_id = p->pending[i]->block_id;
+            r = pread(p->fd, msg.data, CACHE_BLOCK_SIZE, (off_t)msg.block_id * CACHE_BLOCK_SIZE);
+            break;
+        }
+    }
     if (r < 0 && errno == EWOULDBLOCK)
         return;
     if (r < 0)
@@ -90,6 +115,8 @@ void provider_poll(struct provider *p)
         return;
     }
 
+    // send cache back to reader
+    // todo: this part should be decoupled from the waiting of the data above, since cache might hit
     struct provider_req *req = NULL;
     int idx = -1;
     for (int i = 0; i < PENDING_MAX; i++)

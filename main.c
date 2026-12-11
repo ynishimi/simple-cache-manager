@@ -16,7 +16,8 @@ void reader_on_done(struct provider_req *req)
 
 int main(void)
 {
-    if (provider_init(&p) != 0)
+    // if (provider_init(&p) != 0)
+    if (provider_fake_init(&p, "test.dat") != 0)
         return 1;
 
     struct provider_req r0 = {.block_id = 0, .dst = dummy_buf0, .done = reader_on_done};
