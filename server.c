@@ -5,7 +5,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <fcntl.h>
+
+#include "block.h"
 #include "provider.h"
+
 #define PORT 8080
 int main(int argc, char const *argv[])
 {
@@ -65,7 +68,7 @@ int main(int argc, char const *argv[])
     {
         struct block_msg msg;
         msg.block_id = block_id;
-        pread(file_fd, msg.data, CACHE_BLOCK_SIZE, (off_t)block_id * CACHE_BLOCK_SIZE);
+        pread(file_fd, msg.data, SLOT_SIZE, (off_t)block_id * SLOT_SIZE);
         send(new_socket, &msg, sizeof(msg), 0);
         printf("sent block %d\n", block_id);
     }
