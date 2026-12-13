@@ -78,19 +78,3 @@ void cache_release_slot(struct cache *c, int slot_id)
 {
     c->slots[slot_id].state = SLOT_NONVALID;
 }
-
-// void cache_poll(struct cache *c);
-
-// // load
-
-// int cache_register_load_req(struct cache *c, struct cache_load_req *req);
-
-// // cache reports cache hit or miss
-// int cache_send_block();
-
-// // store
-
-// int cache_register_store_req(struct cache *c, struct cache_store_req *req);
-
-// // cache stores new block in its slot(s)
-// int cache_store_block();
