@@ -39,6 +39,12 @@ void provider_destroy(struct provider *p)
 // registers req
 int provider_register_req(struct provider *p, struct provider_req *req)
 {
+    if (req->off > SLOT_SIZE || req->len > SLOT_SIZE - req->off)
+    {
+        printf("req range exceeds the block\n");
+        return 1;
+    }
+
     for (int i = 0; i < PENDING_MAX; i++)
     {
         if (p->pending[i] == NULL)
@@ -78,7 +84,7 @@ void provider_poll(struct provider *p)
                     // 3. if cache hits, resolves cache and mark requests as done
                     // get data
                     // todo: do we have to make it nonblock?
-                    memcpy(req->dst, p->c->slots[slot_id].data, SLOT_SIZE);
+                    memcpy(req->dst, p->c->slots[slot_id].data + req->off, req->len);
 
                     req->state = REQ_DONE;
                 }
@@ -113,7 +119,7 @@ void provider_poll(struct provider *p)
             else
             {
                 cache_mark_loaded(p->c, req->slot);
-                memcpy(req->dst, slot->data, SLOT_SIZE);
+                memcpy(req->dst, slot->data + req->off, req->len);
 
                 req->state = REQ_DONE;
             }

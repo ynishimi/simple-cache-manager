@@ -4,7 +4,7 @@
 
 #include "block.h"
 
-#define CACHE_NUM_SLOTS 4
+#define CACHE_NUM_SLOTS 2
 
 static_assert(CACHE_NUM_SLOTS > 0, "Cache must have 1 slot");
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stddef.h>
+
 #include "cache.h"
 
 #define PENDING_MAX 8
@@ -17,6 +19,9 @@ enum req_state
 struct provider_req
 {
     int block_id;
+    // byte range within the block to copy to dst
+    size_t off;
+    size_t len;
     unsigned char *dst;
     enum req_state state;
     int slot;

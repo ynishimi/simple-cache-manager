@@ -1,5 +1,6 @@
 #include <string.h>
 #include <unistd.h>
+#include <stdio.h>
 
 #include "cache.h"
 
@@ -21,10 +22,13 @@ int cache_load_req(struct cache *c, int block_id)
         if (slot->state == SLOT_VALID && slot->block_id == block_id)
         {
             // hit
+            printf("hit: %d\n", block_id);
             return slot_id;
         }
     }
     // miss
+    printf("miss: %d\n", block_id);
+
     return -1;
 }
 
