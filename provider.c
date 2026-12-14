@@ -68,7 +68,6 @@ void provider_poll(struct provider *p)
 
         // 1. if requests from reader exist, asks if cache holds them
 
-        // todo: why not this funciton cache's member function?
         if (req->state == REQ_NEW)
         {
             // should we make this also nonblock?

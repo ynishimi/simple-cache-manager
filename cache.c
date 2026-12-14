@@ -1,33 +1,43 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "cache.h"
 
-int cache_init(struct cache *c)
+int cache_init(struct cache *c, int n_slots)
 {
     memset(c, 0, sizeof(*c));
+    if (n_slots <= 0)
+        return -1;
+
+    c->slots = calloc((size_t)n_slots, sizeof(*c->slots));
+    if (c->slots == NULL)
+        return -1;
+
+    c->n_slots = n_slots;
     return 0;
 }
 
 void cache_destroy(struct cache *c)
 {
+    free(c->slots);
 }
 
 int cache_load_req(struct cache *c, int block_id)
 {
-    for (int slot_id = 0; slot_id < CACHE_NUM_SLOTS; slot_id++)
+    for (int slot_id = 0; slot_id < c->n_slots; slot_id++)
     {
         struct cache_slot *slot = &c->slots[slot_id];
         if (slot->state == SLOT_VALID && slot->block_id == block_id)
         {
             // hit
-            printf("hit: %d\n", block_id);
+            c->n_hit++;
             return slot_id;
         }
     }
     // miss
-    printf("miss: %d\n", block_id);
+    c->n_miss++;
 
     return -1;
 }
@@ -35,7 +45,7 @@ int cache_load_req(struct cache *c, int block_id)
 int cache_reserve_slot(struct cache *c, int block_id)
 {
     int slot_id = -1;
-    for (int i = 0; i < CACHE_NUM_SLOTS; i++)
+    for (int i = 0; i < c->n_slots; i++)
     {
         if (c->slots[i].state == SLOT_NONVALID)
         {
@@ -44,10 +54,9 @@ int cache_reserve_slot(struct cache *c, int block_id)
         }
     }
 
-    // evicting any VALID slot is safe: the provider copies a slot to dst in the same poll it becomes VALID
     if (slot_id == -1)
     {
-        for (int i = 0; i < CACHE_NUM_SLOTS; i++)
+        for (int i = 0; i < c->n_slots; i++)
         {
             // fix: this is a stupid eviction algorithm that clears a first valid slot it finds first
             if (c->slots[i].state == SLOT_VALID)

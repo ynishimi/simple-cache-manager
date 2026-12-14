@@ -19,7 +19,7 @@ void reader_on_done(struct provider_req *req)
 
 int main(void)
 {
-    if (cache_init(&c) != 0)
+    if (cache_init(&c, 2) != 0)
         return 1;
 
     // if (provider_init(&p) != 0)
@@ -46,6 +46,7 @@ int main(void)
     printf("\n");
     fwrite(dummy_buf2, 1, r2.len, stdout);
     printf("\n");
+    printf("hit=%d miss=%d\n", c.n_hit, c.n_miss);
 
     // reader requests data again
     struct provider_req r0_1 = {.block_id = 0, .off = 0, .len = SLOT_SIZE, .dst = dummy_buf0, .state = REQ_NEW, .slot = -1};
@@ -60,6 +61,7 @@ int main(void)
     {
         provider_poll(&p);
     }
+    printf("hit=%d miss=%d\n", c.n_hit, c.n_miss);
 
     provider_destroy(&p);
     cache_destroy(&c);
