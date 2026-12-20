@@ -1,5 +1,7 @@
 # usage
 
 ```sh
-make cache_test.out && ./cache_test.out
+make cache_test.out server.out
+./server.out
+./cache_test.out
 ```

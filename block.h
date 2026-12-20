@@ -6,6 +6,8 @@
 #define SLOT_SIZE 8
 #endif
 
+#define PORT 8081
+
 // response from the server
 struct block_msg
 {
