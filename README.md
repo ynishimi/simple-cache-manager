@@ -9,8 +9,8 @@ make cache_test.out server.out
 ## tests without the server
 
 ```sh
-make cache_pin_test.out coordinator_test.out
-./cache_pin_test.out
+make cache_lock_test.out coordinator_test.out
+./cache_lock_test.out
 ./coordinator_test.out
 ```
 

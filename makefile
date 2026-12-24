@@ -6,8 +6,8 @@ AX = ../dst-master/ax/loop.c ../dst-master/ax/tcp.c ../dst-master/ax/read.c \
 cache_test.out: main.c provider.c peer.c cache.c block.h cache.h provider.h peer.h
 	cc $(CFLAGS) main.c provider.c peer.c cache.c $(AX) -o cache_test.out
 
-cache_pin_test.out: cache_pin_test.c cache.c block.h cache.h
-	cc $(CFLAGS) cache_pin_test.c cache.c -o cache_pin_test.out
+cache_lock_test.out: cache_lock_test.c cache.c block.h cache.h
+	cc $(CFLAGS) cache_lock_test.c cache.c -o cache_lock_test.out
 
 coordinator_test.out: coordinator_test.c coordinator.c coordinator.h
 	cc $(CFLAGS) coordinator_test.c coordinator.c -o coordinator_test.out

@@ -166,9 +166,9 @@ void provider_start(struct provider *p)
     progress(p);
 }
 
-void provider_unpin_slot(struct provider *p, int slot_id)
+void provider_unlock_slot(struct provider *p, int slot_id)
 {
-    cache_unpin_slot(p->c, slot_id);
+    cache_unlock_slot(p->c, slot_id);
     // the slot may be evictable now, so retries requests waiting for a slot
     progress(p);
 }
