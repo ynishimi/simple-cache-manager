@@ -255,3 +255,64 @@ void on_read(void *ptr, ssize_t status)
 
     progress(conn->p);
 }
+
+// serving blocks to other nodes; they load them with their own provider
+
+struct provider_serve *provider_add_serve(struct provider *p)
+{
+    if (p->n_serves == CONN_MAX)
+    {
+        printf("serves exceeded its limit\n");
+        return NULL;
+    }
+
+    struct provider_serve *s = &p->serves[p->n_serves++];
+    s->p = p;
+    return s;
+}
+
+// waits for the next block_id; it arrives in serve_on_read
+static void start_recv_block_id(struct provider_serve *s)
+{
+    tcp_axread_exact(&s->r, &s->block_id, sizeof(s->block_id));
+}
+
+void provider_start_serve(struct provider_serve *s)
+{
+    tcp_reset_axwrite(&s->w, &s->sk);
+    tcp_reset_axread(&s->r, &s->sk);
+    start_recv_block_id(s);
+}
+
+void serve_on_read(void *ptr, ssize_t status)
+{
+    struct provider_serve *s = ptr;
+    ssize_t r = tcp_on_axread(&s->r, status);
+    if (r == -EAGAIN)
+        return;
+    if (r <= 0)
+    {
+        fprintf(stderr, "serve read: %s\n", r == 0 ? "connection closed" : strerror((int)-r));
+        return;
+    }
+
+    // the block is copied into msg, so the slot can be evicted while sending
+    s->msg.block_id = s->block_id;
+    s->msg.found = cache_read_block(s->p->c, s->block_id, s->msg.data) == 0;
+    tcp_axwrite_all(&s->w, &s->msg, sizeof(s->msg));
+}
+
+void serve_on_write(void *ptr, ssize_t status)
+{
+    struct provider_serve *s = ptr;
+    int err = tcp_on_axwrite(&s->w, status);
+    if (err == EAGAIN)
+        return;
+    if (err != 0)
+    {
+        fprintf(stderr, "serve write: %s\n", strerror(err));
+        return;
+    }
+
+    start_recv_block_id(s);
+}
