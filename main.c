@@ -34,13 +34,15 @@ int main(void)
         .on_read = on_read,
         .on_write = on_write,
     };
-    struct tcp_axsock_cb cb = {.ptr = &p, .ops = &ops};
-    if (tcp_init_axsock(&p.sk, &rt, &cb) != 0)
+    // connection 0: the server
+    struct provider_conn *server = provider_add_conn(&p);
+    struct tcp_axsock_cb cb = {.ptr = server, .ops = &ops};
+    if (tcp_init_axsock(&server->sk, &rt, &cb) != 0)
         return -1;
 
     struct socket_addr addr;
     socket_addr_set(&addr, 127, 0, 0, 1, PORT);
-    tcp_axconnect_ip4(&p.sk, &addr);
+    tcp_axconnect_ip4(&server->sk, &addr);
 
     // reader requests data
     struct provider_req r0 = {.block_id = 0, .off = 0, .len = SLOT_SIZE, .dst = dummy_buf0, .state = REQ_NEW, .slot = -1};
@@ -81,7 +83,7 @@ int main(void)
     provider_destroy(&p);
     cache_destroy(&c);
 
-    tcp_deinit_axsock(&p.sk);
+    tcp_deinit_axsock(&server->sk);
     ax_deinit(&rt);
 
     return 0;

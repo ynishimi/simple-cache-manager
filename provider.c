@@ -21,12 +21,31 @@ void provider_destroy(struct provider *p)
 {
 }
 
+struct provider_conn *provider_add_conn(struct provider *p)
+{
+    if (p->n_conns == CONN_MAX)
+    {
+        printf("conns exceeded its limit\n");
+        return NULL;
+    }
+
+    struct provider_conn *conn = &p->conns[p->n_conns++];
+    conn->p = p;
+    return conn;
+}
+
 // registers req
 int provider_register_req(struct provider *p, struct provider_req *req)
 {
     if (req->off > SLOT_SIZE || req->len > SLOT_SIZE - req->off)
     {
         printf("req range exceeds the block\n");
+        return 1;
+    }
+
+    if (req->conn < 0 || req->conn >= p->n_conns)
+    {
+        printf("req conn does not exist\n");
         return 1;
     }
 
@@ -49,46 +68,59 @@ static void reserve_slot(struct provider *p, struct provider_req *req)
         req->slot = cache_reserve_slot(p->c, req->block_id);
 }
 
-static void send_req_msg(struct provider *p, struct provider_req *req)
+static void send_req_msg(struct provider_conn *conn, struct provider_req *req)
 {
-    tcp_axwrite_all(&p->w, &req->block_id, sizeof(req->block_id));
+    tcp_axwrite_all(&conn->w, &req->block_id, sizeof(req->block_id));
     req->state = REQ_LOADING;
 }
 
 // 4. if slots are given, starts loading from remote
 static void reserve_slot_and_send_msg_req(struct provider *p)
 {
-    if (!p->connected || !tcp_axwrite_available(&p->w))
-        return;
-
     for (int i = 0; i < PENDING_MAX; i++)
     {
         struct provider_req *req = p->pending[i];
-        if (req == NULL)
+        if (req == NULL || req->state != REQ_WAIT_SLOT)
             continue;
 
-        if (req->state == REQ_WAIT_SLOT)
-        {
-            reserve_slot(p, req);
-            if (req->slot == -1)
-            {
-                // slot not ready yet
-                continue;
-            }
+        // one message at a time on each connection
+        struct provider_conn *conn = &p->conns[req->conn];
+        if (!conn->connected || !tcp_axwrite_available(&conn->w))
+            continue;
 
-            send_req_msg(p, req);
-            return;
+        reserve_slot(p, req);
+        if (req->slot == -1)
+        {
+            // slot not ready yet
+            continue;
         }
+
+        send_req_msg(conn, req);
     }
 }
 
-// waits for the next block_msg; it arrives in on_read
+static int has_pending_on(struct provider *p, struct provider_conn *conn)
+{
+    for (int i = 0; i < PENDING_MAX; i++)
+    {
+        struct provider_req *req = p->pending[i];
+        if (req != NULL && &p->conns[req->conn] == conn)
+            return 1;
+    }
+    return 0;
+}
+
+// waits for the next block_msg on each connection; it arrives in on_read
 static void start_recv_block_msg(struct provider *p)
 {
-    if (p->connected && !p->reading && p->n_pending > 0)
+    for (int i = 0; i < p->n_conns; i++)
     {
-        p->reading = 1;
-        tcp_axread_exact(&p->r, &p->msg, sizeof(p->msg));
+        struct provider_conn *conn = &p->conns[i];
+        if (conn->connected && !conn->reading && has_pending_on(p, conn))
+        {
+            conn->reading = 1;
+            tcp_axread_exact(&conn->r, &conn->msg, sizeof(conn->msg));
+        }
     }
 }
 
@@ -100,22 +132,22 @@ static void progress(struct provider *p)
 
 void on_connect(void *ptr, int status)
 {
-    struct provider *p = ptr;
+    struct provider_conn *conn = ptr;
     if (status != 0)
     {
         printf("Connection Failed\n");
         return;
     }
-    p->connected = 1;
-    tcp_reset_axwrite(&p->w, &p->sk);
-    tcp_reset_axread(&p->r, &p->sk);
-    progress(p);
+    conn->connected = 1;
+    tcp_reset_axwrite(&conn->w, &conn->sk);
+    tcp_reset_axread(&conn->r, &conn->sk);
+    progress(conn->p);
 }
 
 void on_write(void *ptr, ssize_t status)
 {
-    struct provider *p = ptr;
-    int err = tcp_on_axwrite(&p->w, status);
+    struct provider_conn *conn = ptr;
+    int err = tcp_on_axwrite(&conn->w, status);
     if (err == EAGAIN)
         return;
     if (err != 0)
@@ -123,7 +155,7 @@ void on_write(void *ptr, ssize_t status)
         fprintf(stderr, "write: %s\n", strerror(err));
         return;
     }
-    progress(p);
+    progress(conn->p);
 }
 
 // starts the registered requests: hits complete here, misses are loaded from remote
@@ -173,15 +205,17 @@ void provider_unlock_slot(struct provider *p, int slot_id)
     progress(p);
 }
 
-static void complete_req(struct provider *p)
+static void complete_req(struct provider_conn *conn)
 {
+    struct provider *p = conn->p;
     for (int i = 0; i < PENDING_MAX; i++)
     {
         struct provider_req *req = p->pending[i];
-        if (req == NULL || req->state != REQ_LOADING || req->block_id != p->msg.block_id)
+        if (req == NULL || req->state != REQ_LOADING || &p->conns[req->conn] != conn ||
+            req->block_id != conn->msg.block_id)
             continue;
 
-        if (!p->msg.found)
+        if (!conn->msg.found)
         {
             // the peer does not have the block anymore
             cache_release_slot(p->c, req->slot);
@@ -193,7 +227,7 @@ static void complete_req(struct provider *p)
 
         // load
         struct cache_slot *slot = &(p->c->slots[req->slot]);
-        memcpy(slot->data, p->msg.data, sizeof(slot->data));
+        memcpy(slot->data, conn->msg.data, sizeof(slot->data));
         cache_mark_loaded(p->c, req->slot);
         memcpy(req->dst, slot->data + req->off, req->len);
 
@@ -206,18 +240,18 @@ static void complete_req(struct provider *p)
 
 void on_read(void *ptr, ssize_t status)
 {
-    struct provider *p = ptr;
-    ssize_t r = tcp_on_axread(&p->r, status);
+    struct provider_conn *conn = ptr;
+    ssize_t r = tcp_on_axread(&conn->r, status);
     if (r == -EAGAIN)
         return;
-    p->reading = 0;
+    conn->reading = 0;
     if (r <= 0)
     {
         fprintf(stderr, "read: %s\n", r == 0 ? "connection closed" : strerror((int)-r));
         return;
     }
 
-    complete_req(p);
+    complete_req(conn);
 
-    progress(p);
+    progress(conn->p);
 }
