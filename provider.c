@@ -166,6 +166,13 @@ void provider_start(struct provider *p)
     progress(p);
 }
 
+void provider_unpin_slot(struct provider *p, int slot_id)
+{
+    cache_unpin_slot(p->c, slot_id);
+    // the slot may be evictable now, so retries requests waiting for a slot
+    progress(p);
+}
+
 static void complete_req(struct provider *p)
 {
     for (int i = 0; i < PENDING_MAX; i++)
@@ -173,6 +180,16 @@ static void complete_req(struct provider *p)
         struct provider_req *req = p->pending[i];
         if (req == NULL || req->state != REQ_LOADING || req->block_id != p->msg.block_id)
             continue;
+
+        if (!p->msg.found)
+        {
+            // the peer does not have the block anymore
+            cache_release_slot(p->c, req->slot);
+            req->state = REQ_ERROR;
+            p->pending[i] = NULL;
+            p->n_pending--;
+            break;
+        }
 
         // load
         struct cache_slot *slot = &(p->c->slots[req->slot]);

@@ -13,5 +13,7 @@ struct block_msg
 {
     // a unique id each block has.
     int block_id;
+    // 0 if the sender does not have the block
+    int found;
     unsigned char data[SLOT_SIZE];
 };

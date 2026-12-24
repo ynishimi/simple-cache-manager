@@ -51,6 +51,9 @@ int provider_register_req(struct provider *p, struct provider_req *req);
 
 void provider_start(struct provider *p);
 
+// unpins the slot and retries requests waiting for a slot
+void provider_unpin_slot(struct provider *p, int slot_id);
+
 // callbacks for tcp_axsock_ops (ptr is struct provider *)
 void on_connect(void *ptr, int status);
 void on_write(void *ptr, ssize_t status);
